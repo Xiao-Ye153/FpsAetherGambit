@@ -19,7 +19,7 @@ export default function Game() {
   const cv = useRef<HTMLCanvasElement>(null), api = useRef<any>({})
   const [phase, setPhase] = useState<'menu' | 'board' | 'vs' | 'duel' | 'end'>('menu')
   const [hud, setHud] = useState<Hud>({ hp: 1, ehp: 1, msg: '', big: '', dc: 0, ac: 0 })
-  const [vs, setVs] = useState(['p', 'p']), [info, setInfo] = useState('Giliran putih'), [won, setWon] = useState(true), [pt, setPt] = useState('p')
+  const [vs, setVs] = useState(['p', 'p']), [info, setInfo] = useState('Giliran putih'), [won, setWon] = useState(true), [pt, setPt] = useState('p'), [skin, setSkin] = useState(0), [bg, setBgS] = useState(0), pick = (i: number) => { setSkin(i); api.current.setSkin(i) }, pickBg = (i: number) => { setBgS(i); api.current.setBg(i) }
 
   useEffect(() => {
     const R = new THREE.WebGLRenderer({ canvas: cv.current!, antialias: true }); R.setPixelRatio(Math.min(devicePixelRatio, 2)); R.shadowMap.enabled = true
@@ -71,10 +71,10 @@ export default function Game() {
     A.setSkin = async (i: number) => { const s = SKINS[i]; if (s.wood) { try { await loadWood() } catch { return } } sk = i; fx.cols = { w: s.w, b: s.b, ac: s.ac }; applySkin(s); mL.color.set(s.l || 0xe5cfa6); mD.color.set(s.d || 0x3a3a3d); mF.color.set(s.ac).multiplyScalar(.45)
       board.visible = !s.wood; if (WOOD.board) { if (s.wood) sc.add(WOOD.board); else sc.remove(WOOD.board) } sync(); mark() }
     A.setBg = (i: number) => { A.bg = i; st.setBg(i) }; A.setBg(0); A.setSkin(0)
-    let raf = 0, t0 = performance.now(); const frame = (n: number) => { raf = requestAnimationFrame(frame); const dt = Math.min((n - t0) / 1000, .05); t0 = n
+    let raf = 0, t0 = performance.now(); const tick = (n: number) => { raf = requestAnimationFrame(tick); const dt = Math.min((n - t0) / 1000, .05); t0 = n
       if (A.dueling) return; st.frame(dt); for (const g of pcs.children) if (!g.userData.busy) g.position.lerp(g.userData.to, 1 - Math.pow(.0005, dt))
       cam.position.copy(base); if (st.shake > .003) { cam.position.x += (Math.random() - .5) * st.shake; cam.position.y += (Math.random() - .5) * st.shake; st.shake *= Math.pow(.01, dt) } cam.lookAt(0, 0, .5); R.render(sc, cam) }
-    A.loop = () => { A.dueling = false; resize() }; raf = requestAnimationFrame(frame)
+    A.loop = () => { A.dueling = false; resize() }; raf = requestAnimationFrame(tick)
     return () => { cancelAnimationFrame(raf); removeEventListener('resize', resize); R.dispose() }
   }, [])
   useEffect(() => { api.current.dueling = phase === 'duel' }, [phase])
