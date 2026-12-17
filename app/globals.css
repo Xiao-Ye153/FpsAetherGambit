@@ -24,3 +24,6 @@ button:active{transform:scale(.96)}
 .spell{position:fixed;left:0;right:0;bottom:15vh;text-align:center;font-size:clamp(30px,9vw,72px);color:#fff6dc;text-shadow:0 0 18px #ffb347,0 0 42px #ff6a2a;animation:sp 1.8s both;pointer-events:none;z-index:6}
 @keyframes sp{0%{opacity:0;transform:scale(1.3);letter-spacing:.3em}25%{opacity:1;transform:none;letter-spacing:.04em}85%{opacity:1}100%{opacity:0}}
 .flash{position:fixed;inset:0;pointer-events:none;opacity:0;mix-blend-mode:screen;z-index:4}
+.hud{align-items:flex-start}.hb{flex:1;display:grid;gap:4px;font-size:13px;text-shadow:0 1px 2px #000}.hb.e{text-align:right}.hb span{font-size:12px;opacity:.9}
+.bar{background:#000a;border:2px solid #000c;height:16px}.bar i{background:linear-gradient(90deg,#8fe388,#e8f27a)}.bar.e i{background:linear-gradient(90deg,#ff7a5a,#ff4a4a)}.bar.e i{margin-left:auto}
+.cross.hit{border-color:#ff4a3a;background:#ff4a3a33;transform:scale(1.5)}
