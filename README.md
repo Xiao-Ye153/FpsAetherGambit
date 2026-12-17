@@ -5,6 +5,7 @@ Next.js 14 + three.js r128. Jalankan: `npm install && npm run dev`. Deploy: push
 lib/engine/chess.ts   aturan catur (dipakai ulang dari Aether Gambit)
 lib/game/skins.ts     6 model bidak dari Aether Gambit (5 prosedural + kayu .glb)
 lib/game/backgrounds.ts 11 latar (10 dari Aether Gambit + Kamar Kayu)
+lib/game/magic.ts     12 spell sinematik (2 per bidak) + gfx.ts (bloom, refleksi, vinyet, preset grafik)
 lib/game/kills.ts     24 animasi kill (4 per bidak) · fx.ts efek/partikel · audio.ts suara · stage.ts penghubung
 lib/game/wood.ts      loader model kayu (public/models/wood.glb, CC0)
 lib/game/pieces.ts    helper toon untuk ruangan
