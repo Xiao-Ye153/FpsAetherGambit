@@ -54,7 +54,7 @@ export default function Game() {
     }
     const kill = async (m: any, att: boolean) => { // animasi kill pemenang duel terhadap yang kalah
       const fs = att ? m.f : m.t, vs = att ? m.t : m.f, f: any = pcs.children.find((c: any) => c.userData.sq === fs), v: any = pcs.children.find((c: any) => c.userData.sq === vs); if (!f || !v) return false
-      const ty = S.b[fs].toLowerCase(), mg = Math.random() < .8, list = mg ? MAGIC[ty] : KILLS[ty], k = list[Math.random() * list.length | 0], Aw = wp(fs), Vw = wp(vs), vp = { g: v, w: isW(S.b[vs]) }; f.userData.busy = true; setInfo(k.n); if (mg) setCine(k.n); let done = false
+      const ty = S.b[fs].toLowerCase(), mg = Math.random() < .8, list: any = mg ? MAGIC[ty] : KILLS[ty], k = list[Math.random() * list.length | 0], Aw = wp(fs), Vw = wp(vs), vp = { g: v, w: isW(S.b[vs]) }; f.userData.busy = true; setInfo(k.n); if (mg) setCine(k.n); let done = false
       try { done = await k.f({ g: f, A: Aw, V: Vw, D: Vw.clone().sub(Aw).normalize(), hit: (big?: boolean) => { if (v.parent) fx.impact(Vw, vp, big) }, fx, cx, v, st }) } catch (e) { console.error(e) } setCine(''); cx.reset()
       if (v.parent) fx.impact(Vw, vp); f.rotation.x = 0; f.scale.y = 1; return !!done && att }
     const play = async (m: any) => {
@@ -83,7 +83,7 @@ export default function Game() {
     A.newGame = () => { S = init(); sel = -1; moves = []; busy = false; sync(); mark(); setInfo('Giliran putih') }
     A.setSkin = async (i: number) => { const s = SKINS[i]; if (s.wood) { try { await loadWood() } catch { return } } sk = i; fx.cols = { w: s.w, b: s.b, ac: s.ac }; applySkin(s); mL.color.set(s.l || 0xe5cfa6); mD.color.set(s.d || 0x3a3a3d); mF.color.set(s.ac).multiplyScalar(.45)
       board.visible = !s.wood; if (WOOD.board) { if (s.wood) sc.add(WOOD.board); else sc.remove(WOOD.board) } sync(); mark() }
-    A.setGfx = (c: any) => { rig.apply(c); R.setPixelRatio(Math.min(devicePixelRatio * c.pr, 3)); R.shadowMap.enabled = !!c.shadow; sun.shadow.mapSize.set(c.sm, c.sm); sun.shadow.bias = -.0004; if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null as any }
+    A.setGfx = (c: any) => { rig.apply(c); R.setPixelRatio(Math.min(devicePixelRatio * c.pr, 3)); R.shadowMap.enabled = !!c.shadow; sun.shadow.mapSize.set(c.sm, c.sm); sun.shadow.bias = -.0004; if (sun.shadow.map) { (sun.shadow.map as any).dispose(); sun.shadow.map = null as any }
       sc.traverse((o: any) => { if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m: any) => { m.needsUpdate = true }) }); resize() }
     A.setGfx(loadCfg())
     A.setBg = (i: number) => { A.bg = i; st.setBg(i) }; A.setBg(0); A.setSkin(0)
