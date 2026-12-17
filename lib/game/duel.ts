@@ -11,7 +11,7 @@ export const inp = { mx: 0, mz: 0, fire: false, dash: false, abil: false }
 export type Hud = { hp: number; ehp: number; msg: string; big: string; dc: number; ac: number }
 const wait = (ms: number) => new Promise(r => setTimeout(r, ms))
 
-export async function runDuel(R: THREE.WebGLRenderer, pt: string, et: string, ui: (h: Hud) => void, sk = 0, bg = 0): Promise<boolean> {
+export async function runDuel(R: THREE.WebGLRenderer, pt: string, et: string, ui: (h: Hud) => void, sk = 0, bg = 0, rig: any = null): Promise<boolean> {
   const cv = R.domElement, sc = new THREE.Scene(), cam = new THREE.PerspectiveCamera(75, cv.clientWidth / cv.clientHeight, .1, 80)
   const BD = BGS[bg]; sc.background = new THREE.Color(BD.sky); sc.fog = new THREE.Fog(BD.sky, 20, 46)
   sc.add(new THREE.HemisphereLight(BD.hemi[0], BD.hemi[1], BD.hemi[2] * 1.3)); const sun = new THREE.DirectionalLight(BD.sun[0], BD.sun[1] * .8); sun.position.set(6, 14, 8); sc.add(sun)
@@ -73,7 +73,7 @@ export async function runDuel(R: THREE.WebGLRenderer, pt: string, et: string, ui
         if (Math.hypot(b.p.x - b.tg.p.x, b.p.z - b.tg.p.z) < .8 && b.p.y > 0 && b.p.y < 2.2) { hurt(b.tg, b.dmg); dead = true } }
       b.m.position.copy(b.p); if (dead) { sc.remove(b.m); bullets.splice(i, 1) } }
     const lim = 45; if (live && (me.hp <= 0 || en.hp <= 0 || tm > lim)) { live = false; over = true; msg = me.hp / me.max >= en.hp / en.max && me.hp > 0 ? 'Menang!' : 'Kalah'; hud(); res(me.hp / me.max >= en.hp / en.max && me.hp > 0); return }
-    msg = 'Waktu ' + Math.max(0, Math.ceil(lim - tm)); hud(live ? '' : msg === '' ? '' : ''); R.render(sc, cam) }
+    msg = 'Waktu ' + Math.max(0, Math.ceil(lim - tm)); hud(live ? '' : msg === '' ? '' : ''); (rig ? rig.render(sc, cam) : R.render(sc, cam)) }
   me.yaw = 0; requestAnimationFrame(loop)
   for (const n of ['3', '2', '1', 'GO']) { hud(n); await wait(n === 'GO' ? 450 : 700) } live = true; hud('')
   const win = await done; hud(win ? 'Menang!' : 'Kalah'); await wait(1100)
