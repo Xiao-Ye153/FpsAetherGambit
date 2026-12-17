@@ -21,7 +21,7 @@ export default function Game() {
   const cv = useRef<HTMLCanvasElement>(null), api = useRef<any>({})
   const [phase, setPhase] = useState<'menu' | 'board' | 'vs' | 'duel' | 'end'>('menu')
   const [hud, setHud] = useState<Hud>({ hp: 1, ehp: 1, msg: '', big: '', dc: 0, ac: 0 })
-  const [vs, setVs] = useState(['p', 'p']), [info, setInfo] = useState('Giliran putih'), [won, setWon] = useState(true), [pt, setPt] = useState('p'), [skin, setSkin] = useState(0), [gp, setGp] = useState(false), [cine, setCine] = useState(''), [gfx, setGfxS] = useState<any>(loadCfg), setG = (c: any) => { setGfxS(c); try { localStorage.setItem('ga_gfx', JSON.stringify(c)) } catch {} api.current.setGfx(c) }, [bg, setBgS] = useState(0), pick = (i: number) => { setSkin(i); api.current.setSkin(i) }, pickBg = (i: number) => { setBgS(i); api.current.setBg(i) }
+  const [vs, setVs] = useState(['p', 'p']), [info, setInfo] = useState('Giliran putih'), [won, setWon] = useState(true), [pt, setPt] = useState('p'), [skin, setSkin] = useState(0), [gp, setGp] = useState(false), [et, setEt] = useState('p'), [cine, setCine] = useState(''), [gfx, setGfxS] = useState<any>(loadCfg), setG = (c: any) => { setGfxS(c); try { localStorage.setItem('ga_gfx', JSON.stringify(c)) } catch {} api.current.setGfx(c) }, [bg, setBgS] = useState(0), pick = (i: number) => { setSkin(i); api.current.setSkin(i) }, pickBg = (i: number) => { setBgS(i); api.current.setBg(i) }
 
   useEffect(() => {
     const R = new THREE.WebGLRenderer({ canvas: cv.current!, antialias: true }); R.setPixelRatio(Math.min(devicePixelRatio, 2)); R.shadowMap.enabled = true
@@ -61,7 +61,7 @@ export default function Game() {
       busy = true; const mover = S.t === 'w'
       if (m.x) { // tangkapan → duel FPS
         const a = S.b[m.f].toLowerCase(), d = S.b[m.t].toLowerCase(), mine = mover ? a : d, theirs = mover ? d : a
-        setVs(mover ? [a, d] : [d, a]); setPt(mine); setPhase('vs'); await new Promise(r => setTimeout(r, 1500)); setPhase('duel')
+        setVs(mover ? [a, d] : [d, a]); setPt(mine); setEt(theirs); setPhase('vs'); await new Promise(r => setTimeout(r, 1500)); setPhase('duel')
         const win = await runDuel(R, mine, theirs, setHud, sk, A.bg || 0, rig); A.loop && A.loop(); setPhase('board')
         const dn = await kill(m, win === mover); await settle(m, win === mover, dn)
       } else await settle(m, null)
@@ -82,11 +82,11 @@ export default function Game() {
     const cvEl = cv.current!; cvEl.addEventListener('pointerdown', down); cvEl.addEventListener('wheel', wheel, { passive: true }); addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up)
     A.newGame = () => { S = init(); sel = -1; moves = []; busy = false; sync(); mark(); setInfo('Giliran putih') }
     A.setSkin = async (i: number) => { const s = SKINS[i]; if (s.wood) { try { await loadWood() } catch { return } } sk = i; fx.cols = { w: s.w, b: s.b, ac: s.ac }; applySkin(s); mL.color.set(s.l || 0xe5cfa6); mD.color.set(s.d || 0x3a3a3d); mF.color.set(s.ac).multiplyScalar(.45)
-      board.visible = !s.wood; if (WOOD.board) { if (s.wood) sc.add(WOOD.board); else sc.remove(WOOD.board) } sync(); mark() }
+      rig.tune(sc); board.visible = !s.wood; if (WOOD.board) { if (s.wood) sc.add(WOOD.board); else sc.remove(WOOD.board) } sync(); mark() }
     A.setGfx = (c: any) => { rig.apply(c); R.setPixelRatio(Math.min(devicePixelRatio * c.pr, 3)); R.shadowMap.enabled = !!c.shadow; sun.shadow.mapSize.set(c.sm, c.sm); sun.shadow.bias = -.0004; if (sun.shadow.map) { (sun.shadow.map as any).dispose(); sun.shadow.map = null as any }
-      sc.traverse((o: any) => { if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m: any) => { m.needsUpdate = true }) }); resize() }
+      sc.traverse((o: any) => { if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m: any) => { m.needsUpdate = true }) }); rig.tune(sc); resize() }
     A.setGfx(loadCfg())
-    A.setBg = (i: number) => { A.bg = i; st.setBg(i) }; A.setBg(0); A.setSkin(0)
+    A.setBg = (i: number) => { A.bg = i; st.setBg(i); rig.tune(sc) }; A.setBg(0); A.setSkin(0)
     let raf = 0, t0 = performance.now(); const tick = (n: number) => { raf = requestAnimationFrame(tick); const dt = Math.min((n - t0) / 1000, .05) * (A.ts ?? 1); t0 = n
       if (A.dueling) return; if (A.menu) orb.az += dt * .12; st.frame(dt); for (const g of pcs.children) if (!g.userData.busy) g.position.lerp(g.userData.to, 1 - Math.pow(.0005, dt))
       cam.position.copy(cin.on ? cin.pos : camPos()); if (st.shake > .003) { cam.position.x += (Math.random() - .5) * st.shake; cam.position.y += (Math.random() - .5) * st.shake; st.shake *= Math.pow(.01, dt) } cam.lookAt(cin.on ? cin.look : tgt)
@@ -104,8 +104,8 @@ export default function Game() {
     {phase === 'menu' && <div className="ov"><h1 className="serif">Gambit<br />Arena</h1><p>Catur biasa, sampai satu bidak mau menangkap yang lain. Lalu kalian saling tembak.</p><div className="sk">{SKINS.map((k, i) => <button key={k.n} className={skin === i ? 'on' : ''} onClick={() => pick(i)}>{k.n}</button>)}</div><div className="sk">{BGS.map((k, i) => <button key={k.n} className={bg === i ? 'on' : ''} onClick={() => pickBg(i)}>{k.n}</button>)}</div><button onClick={() => setGp(true)}>Grafik</button><button onClick={() => { au(); api.current.newGame(); setPhase('board') }}>Main lawan bot</button><p style={{ fontSize: 14 }}>WASD gerak · mouse bidik · klik tembak · Shift dash · E skill. Di HP: geser layar kanan untuk membidik.</p></div>}
     {phase === 'vs' && <div className="vs serif"><div className="a">{NAME[vs[0]]}</div><div className="b">{NAME[vs[1]]}</div></div>}
     {phase === 'duel' && <>
-      <div className="hud"><div className="bar"><i style={{ width: hud.hp * 100 + '%' }} /></div><div className="bar e"><i style={{ width: hud.ehp * 100 + '%' }} /></div></div>
-      <div className="top serif" style={{ top: 'calc(34px + env(safe-area-inset-top,0px))' }}>{hud.msg}</div><div className="cross" />{hud.big && <div className="big serif">{hud.big}</div>}
+      <div className="hud"><div className="hb"><b>KAMU · {NAME[pt]}</b><div className="bar"><i style={{ width: hud.hp * 100 + '%' }} /></div><span>{hud.hpv} HP</span></div><div className="hb e"><b>LAWAN · {NAME[et]}</b><div className="bar e"><i style={{ width: hud.ehp * 100 + '%' }} /></div><span>{hud.ehpv} HP</span></div></div>
+      <div className="top serif" style={{ top: 'calc(34px + env(safe-area-inset-top,0px))' }}>{hud.msg}</div><div className={'cross' + (hud.hit ? ' hit' : '')} />{hud.big && <div className="big serif">{hud.big}</div>}
       <div className="btns"><button className="f" {...hold('fire')}>Tembak</button><div className="s"><button className={hud.dc > 0 ? 'cd' : ''} {...hold('dash')}>{sk[0]}</button><button className={hud.ac > 0 ? 'cd' : ''} {...hold('abil')}>{sk[1]}</button></div></div>
       <Stick /></>}
     {gp && <GfxPanel c={gfx} set={setG} close={() => setGp(false)} />}
