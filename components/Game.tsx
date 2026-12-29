@@ -19,7 +19,7 @@ const wp = (i: number) => new THREE.Vector3((i & 7) - 3.5, 0, (i >> 3) - 3.5)
 const isW = (p: string) => p === p.toUpperCase()
 
 export default function Game() {
-  const cv = useRef<HTMLCanvasElement>(null), api = useRef<any>({})
+  const cv = useRef<HTMLCanvasElement>(null), api = useRef<any>({}), lp = useRef<any>(null)
   const [phase, setPhase] = useState<'menu' | 'board' | 'vs' | 'duel' | 'end'>('menu')
   const [hud, setHud] = useState<Hud>({ hp: 1, ehp: 1, msg: '', big: '', dc: 0, ac: 0 })
   const [vs, setVs] = useState(['p', 'p']), [info, setInfo] = useState('Giliran putih'), [won, setWon] = useState(true), [pt, setPt] = useState('p'), [skin, setSkin] = useState(0), [gp, setGp] = useState(false), [et, setEt] = useState('p'), [cine, setCine] = useState(''), [gfx, setGfxS] = useState<any>(loadCfg), setG = (c: any) => { setGfxS(c); try { localStorage.setItem('ga_gfx', JSON.stringify(c)) } catch {} api.current.setGfx(c) }, [bg, setBgS] = useState(0), pick = (i: number) => { setSkin(i); api.current.setSkin(i) }, pickBg = (i: number) => { setBgS(i); api.current.setBg(i) }
@@ -101,7 +101,7 @@ export default function Game() {
     return () => { cancelAnimationFrame(raf); removeEventListener('resize', resize); removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); R.dispose() }
   }, [])
   useEffect(() => { api.current.dueling = phase === 'duel'; api.current.menu = phase === 'menu' }, [phase])
-  const hold = (k: 'fire' | 'dash' | 'abil') => { const rel = () => { if (k === 'fire') inp.fire = false }; return { onPointerDown: (e: any) => { e.preventDefault(); (inp as any)[k] = true }, onPointerUp: rel, onPointerLeave: rel, onPointerCancel: rel, onContextMenu: (e: any) => e.preventDefault() } }
+  const hold = (k: 'fire' | 'dash' | 'abil') => { const rel = () => { if (k === 'fire') { inp.fire = false; lp.current = null } }; return { onPointerDown: (e: any) => { e.preventDefault(); (inp as any)[k] = true; if (k === 'fire') lp.current = { x: e.clientX, y: e.clientY } }, onPointerMove: (e: any) => { if (k !== 'fire' || !lp.current) return; inp.lx += e.clientX - lp.current.x; inp.ly += e.clientY - lp.current.y; lp.current = { x: e.clientX, y: e.clientY } }, onPointerUp: rel, onPointerLeave: rel, onPointerCancel: rel, onContextMenu: (e: any) => e.preventDefault() } }
   const sk = SKILL[pt]
   return (<>
     <canvas ref={cv} />
@@ -110,8 +110,8 @@ export default function Game() {
     {phase === 'vs' && <div className="vs serif"><div className="a">{NAME[vs[0]]}</div><div className="b">{NAME[vs[1]]}</div><div className="vsm serif">Vs</div></div>}
     {phase === 'duel' && <>
       <div className="hud"><div className="hb"><b>KAMU · {NAME[pt]}</b><div className="bar"><i style={{ width: hud.hp * 100 + '%' }} /></div><span>{hud.hpv} HP</span></div><div className="hb e"><b>LAWAN · {NAME[et]}</b><div className="bar e"><i style={{ width: hud.ehp * 100 + '%' }} /></div><span>{hud.ehpv} HP</span></div></div>
-      <div className="top serif" style={{ top: 'calc(34px + env(safe-area-inset-top,0px))' }}>{hud.msg}</div><div className={'cross' + (hud.hit ? ' hit' : '')} />{hud.big && <div className="big serif">{hud.big}</div>}
-      <button className="f f2" {...hold('fire')}>Tembak</button><div className="btns"><button className="f" {...hold('fire')}>Tembak</button><div className="s"><button className={hud.dc > 0 ? 'cd' : ''} {...hold('dash')}>{sk[0]}</button><button className={hud.ac > 0 ? 'cd' : ''} {...hold('abil')}>{sk[1]}</button></div></div>
+      <div className="top serif" style={{ top: 'calc(74px + env(safe-area-inset-top,0px))' }}>{hud.msg}</div><div className={'cross' + (hud.hit ? ' hit' : '')} />{hud.big && <div className="big serif">{hud.big}</div>}
+      <div className="btns"><button className="f" {...hold('fire')}>{pt === 'p' || pt === 'k' ? 'Tebas' : 'Tembak'}</button><div className="s"><button className={hud.dc > 0 ? 'cd' : ''} {...hold('dash')}>{sk[0]}</button><button className={hud.ac > 0 ? 'cd' : ''} {...hold('abil')}>{sk[1]}</button></div></div>
       <Stick /></>}
     {gp && <GfxPanel c={gfx} set={setG} close={() => setGp(false)} />}
     <div className={'lb t' + (cine ? ' on' : '')} /><div className={'lb b' + (cine ? ' on' : '')} />{cine && <div key={cine} className="cut"><i /><b className="serif">{cine}</b><u>FINISHING MOVE</u></div>}<div id="lines" className="lines" /><div id="flash" className="flash" />
