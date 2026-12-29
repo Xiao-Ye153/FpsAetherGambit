@@ -1,3 +1,4 @@
+import { stdPiece } from './std'
 import * as THREE from 'three'
 import { WOOD } from './wood'
 const PI = Math.PI
@@ -24,6 +25,7 @@ function woodPiece(t: string, white: boolean) {
   return g
 }
 export function makePiece(style: number, t: string, white: boolean) {
+  if (SKINS[style]?.std) return stdPiece(t, white ? SM.w : SM.b)
   if (style === 5) return woodPiece(t, white)
   const key = style + t + (white ? 1 : 0); let g = tpl.get(key)
   if (!g) { g = build(style, t, white ? SM.w : SM.b); tpl.set(key, g) }
@@ -84,3 +86,5 @@ const STY: ((t: string, H: any) => void)[] = [
     case 'q': b(0, .75, 0, .42, .7, .42); b(0, 1.3, 0, .6, .15, .6); for (const [x, z] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) b(x * .25, 1.5, z * .25, .12, .25, .12); b(0, 1.65, 0, .18, .18, .18, 0, 1); break
     default: b(0, .8, 0, .46, .8, .46); b(0, 1.35, 0, .62, .2, .62); b(0, 1.65, 0, .12, .4, .12, 0, 1); b(0, 1.7, 0, .4, .12, .12, 0, 1) } },
 ]
+
+SKINS.push({ n: 'Standar Turnamen', std: true, st: 0, l: 0xeeeed2, d: 0x6f9150, w: 0xf1e6cc, b: 0x222224, we: 0, be: 0, ac: 0x8a6a3a, m: .05, r: .34, flat: false })
