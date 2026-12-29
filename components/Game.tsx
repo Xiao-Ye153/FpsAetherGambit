@@ -26,9 +26,9 @@ export default function Game() {
 
   useEffect(() => {
     const R = new THREE.WebGLRenderer({ canvas: cv.current!, antialias: true }); R.setPixelRatio(Math.min(devicePixelRatio, 2)); R.shadowMap.enabled = true
-    const sc = new THREE.Scene(), cam = new THREE.PerspectiveCamera(42, 1, .1, 80); sc.background = new THREE.Color(0x6a2c14); sc.fog = new THREE.Fog(0x6a2c14, 16, 40)
+    const sc = new THREE.Scene(), cam = new THREE.PerspectiveCamera(42, 1, .1, 400); sc.background = new THREE.Color(0x6a2c14); sc.fog = new THREE.Fog(0x6a2c14, 16, 40)
     const hemi = new THREE.HemisphereLight(0xfff0dd, 0x7a3a1c, .85); sc.add(hemi); const sun = new THREE.DirectionalLight(0xffe2b8, 1); sun.position.set(-4, 12, 6); sun.castShadow = true; Object.assign(sun.shadow.camera, { left: -7, right: 7, top: 7, bottom: -7 }); sc.add(sun)
-    const floor = new THREE.Mesh(new THREE.CircleGeometry(60, 40), new THREE.MeshStandardMaterial({ roughness: .95 })); floor.rotation.x = -Math.PI / 2; floor.position.y = -4.2; floor.receiveShadow = true; sc.add(floor)
+    const floor = new THREE.Mesh(new THREE.CircleGeometry(180, 48), new THREE.MeshStandardMaterial({ roughness: .95 })); floor.rotation.x = -Math.PI / 2; floor.position.y = -4.2; floor.receiveShadow = true; sc.add(floor)
     const mT = new THREE.MeshStandardMaterial({ roughness: .6 }), top = new THREE.Mesh(new THREE.CylinderGeometry(6.4, 6.4, .3, 40), mT); top.position.y = -.75; top.receiveShadow = true; sc.add(top)
     for (const [x, z] of [[4.6, 4.6], [-4.6, 4.6], [4.6, -4.6], [-4.6, -4.6]]) { const l = new THREE.Mesh(new THREE.CylinderGeometry(.28, .3, 3.45, 10), mT); l.position.set(x, -2.5, z); sc.add(l) }
     const board = new THREE.Group(); sc.add(board); const mL = new THREE.MeshStandardMaterial({ roughness: .5 }), mD = new THREE.MeshStandardMaterial({ roughness: .5 }), mF = new THREE.MeshStandardMaterial({ roughness: .4, metalness: .5 })
@@ -46,9 +46,9 @@ export default function Game() {
       inv: (ms = 85) => { const e = cv.current; if (!e) return; e.style.filter = 'invert(1) contrast(1.5)'; setTimeout(() => { e.style.filter = '' }, ms) },
       lines: () => { const e = document.getElementById('lines'); if (!e) return; e.classList.remove('on'); void e.offsetWidth; e.classList.add('on') },
       orbit: (P: any, r: number, h: number, a0: number, a1: number, d: number) => { cin.on = true; return st.tw(d, (k: number) => { const a = a0 + (a1 - a0) * ease(k); cin.pos.set(P.x + Math.sin(a) * r, h, P.z + Math.cos(a) * r); cin.look.set(P.x, .8, P.z) }) } }
-    const resize = () => { R.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); orb.d = 11 * (cam.aspect < .8 ? 1.5 : cam.aspect < 1.3 ? 1.2 : 1); rig.resize(innerWidth, innerHeight) }
+    const resize = () => { R.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); const tall = cam.aspect < .8; orb.d = tall ? 17 : cam.aspect < 1.3 ? 11.5 : 9.4; if (tall) orb.el = 1.1; rig.resize(innerWidth, innerHeight) }
     resize(); addEventListener('resize', resize)
-    const sync = (m?: any) => { pcs.children.slice().forEach(c => pcs.remove(c)); S.b.forEach((p: string, i: number) => { if (!p) return; const g = makePiece(sk, p.toLowerCase(), isW(p)); g.scale.setScalar(1.15); if (isW(p)) g.rotation.y = Math.PI; const to = wp(i); g.position.copy(m && m.t === i ? wp(m.f) : to); g.userData.to = to; g.userData.sq = i; pcs.add(g) }) }
+    const sync = (m?: any) => { pcs.children.slice().forEach(c => pcs.remove(c)); S.b.forEach((p: string, i: number) => { if (!p) return; const g = makePiece(sk, p.toLowerCase(), isW(p)); g.scale.setScalar(SKINS[sk].std ? 1.12 : 1.22); if (isW(p)) g.rotation.y = Math.PI; const to = wp(i); g.position.copy(m && m.t === i ? wp(m.f) : to); g.userData.to = to; g.userData.sq = i; pcs.add(g) }) }
     const mark = () => { marks.children.slice().forEach(c => marks.remove(c)); pcs.children.forEach((g: any) => { g.userData.to.y = g.userData.sq === sel ? .38 : 0 }); if (sel < 0) return; const add = (i: number, col: number, r: number) => { const m = new THREE.Mesh(new THREE.RingGeometry(r * .6, r, 28), new THREE.MeshBasicMaterial({ color: col, side: THREE.DoubleSide })); m.rotation.x = -Math.PI / 2; m.position.copy(wp(i)).setY(.07); marks.add(m) }
       add(sel, 0x4aa8ff, .46); for (const m of moves) add(m.t, m.x ? 0xff4a3a : 0xffffff, m.x ? .44 : .22) }
     const over = (): string => S.b.includes('k') ? (S.b.includes('K') ? '' : 'b') : 'w'
