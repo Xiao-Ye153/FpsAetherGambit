@@ -14,8 +14,8 @@ export class Stage {
     for (const u of this.upd) u(dt); this.fl.intensity *= Math.pow(.01, dt)
   }
   setBg(i: number) {
-    const d = BGS[i], s = this.scene; this.env.children.slice().forEach(c => this.env.remove(c))
-    ;(s.background as THREE.Color).set(d.sky); const f = s.fog as THREE.Fog; f.color.set(d.sky); f.near = d.fog[0]; f.far = d.fog[1]
+    const d = BGS[i], s = this.scene, K = 2.6; this.env.scale.setScalar(K); this.env.position.y = 4.2 * (K - 1); this.env.children.slice().forEach(c => this.env.remove(c))
+    ;(s.background as THREE.Color).set(d.sky); const f = s.fog as THREE.Fog; f.color.set(d.sky); f.near = d.fog[0] * K; f.far = d.fog[1] * K
     this.hemi.color.set(d.hemi[0]); this.hemi.groundColor.set(d.hemi[1]); this.hemi.intensity = d.hemi[2] * .9
     this.sun.color.set(d.sun[0]); this.sun.intensity = d.sun[1] * .8; this.sun.position.set(...(d.sun[2] as [number, number, number]))
     ;((this.ground.material) as THREE.MeshStandardMaterial).color.set(d.ground); (this.tableMat as THREE.MeshStandardMaterial).color.set(d.table); this.ground.visible = !d.noGround
