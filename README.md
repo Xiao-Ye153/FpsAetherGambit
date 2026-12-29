@@ -14,3 +14,6 @@ components/Game.tsx   papan 3D, giliran, bot, alur duel
 ```
 Skill: Pawn pistol+dinding · Knight panah+lompat · Bishop sinar+blink · Rook sniper+perisai · Queen SMG+heal · King pedang+hantaman.
 Belum ada: multiplayer online, en passant, suara, 
+
+Tekstur efek di public/vfx/: VFX Essentials Free (r1nzl3rrr) dan Pixel Dreamer Studio. Boleh dipakai di game, tapi tidak boleh disebar ulang sebagai paket tekstur.
+Pedang: pion & raja.
