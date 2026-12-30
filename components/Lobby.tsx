@@ -4,10 +4,10 @@ import { KIT, SPELLS, DIFF } from '../lib/game/kits'
 import { NAME } from '../lib/game/pieces'
 const G: any = { p: '♟', n: '♞', b: '♝', r: '♜', q: '♛', k: '♚' }
 // Lobby: papan 3D berputar di belakang; kiri = gudang senjata, kanan/bawah = persiapan bertanding
-export default function Lobby({ diff, setDiff, spell, setSpell, skinName, nextSkin, bgName, nextBg, openGfx, full, start }: any) {
+export default function Lobby({ diff, setDiff, spell, setSpell, skinName, nextSkin, bgName, nextBg, openGfx, openSet, full, start }: any) {
   const [sel, setSel] = useState('p'), k = KIT[sel], hex = '#' + k.col.toString(16).padStart(6, '0')
   return <div className="lobby">
-    <header><h1 className="serif">Gambit Arena</h1><div><button onClick={full}>⛶ Layar penuh</button><button onClick={openGfx}>⚙ Grafik</button></div></header>
+    <header><h1 className="serif">Gambit Arena</h1><div><button onClick={full}>⛶ Layar penuh</button><button onClick={openGfx}>🖥 Grafik</button><button onClick={openSet}>⚙ Pengaturan</button></div></header>
     <main>
       <section className="armory" style={{ ['--c' as any]: hex }}>
         <div className="roster">{Object.keys(G).map(t => <button key={t} aria-label={NAME[t]} className={sel === t ? 'on' : ''} onClick={() => setSel(t)}>{G[t]}</button>)}</div>
