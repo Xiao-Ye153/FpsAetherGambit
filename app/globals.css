@@ -60,3 +60,9 @@ button:active{transform:scale(.96)}
 .skills button small{display:none;position:absolute;left:0;right:0;bottom:-4px;font-size:11px}@media (pointer:fine){.skills button small{display:block}}
 .hurt{position:fixed;inset:0;pointer-events:none;box-shadow:inset 0 0 90px 30px #e0201099;z-index:2}
 .skip{position:fixed;right:12px;bottom:calc(13vh + env(safe-area-inset-bottom,0px));z-index:7}
+.sl{display:grid;gap:4px;width:min(80vw,340px);text-align:left;font-size:14px}.sl input{width:100%;accent-color:var(--pink)}
+.pz{position:fixed;right:12px;top:calc(70px + env(safe-area-inset-top,0px));z-index:6;padding:6px 12px}
+.jmp,.run{position:fixed;z-index:5;width:64px;height:64px;border-radius:50%;padding:0;background:#2a140ccc;color:#fff;border:3px solid var(--cream);font-size:22px;touch-action:none;line-height:1}
+.jmp small,.run small{display:block;font-size:10px}.jmp{right:14px;bottom:calc(262px + env(safe-area-inset-bottom,0px))}.run{left:12px;bottom:calc(14px + env(safe-area-inset-bottom,0px))}.run.on{background:var(--pink)}
+@media (pointer:fine){.jmp,.run{display:none}}
+.dir{position:fixed;left:50%;top:50%;width:200px;height:200px;margin:-100px;pointer-events:none;z-index:3}.dir::before{content:'';position:absolute;left:50%;top:0;margin-left:-22px;border:22px solid transparent;border-bottom:30px solid #ff3a2a;border-top:0}
