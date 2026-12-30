@@ -12,7 +12,9 @@ import { au } from '../lib/game/audio'
 import { Rig, PRESETS, loadCfg } from '../lib/game/gfx'
 import { FINISH } from '../lib/game/finishers'
 import { runVS } from '../lib/game/vs'
-import { runDuel, inp, Hud } from '../lib/game/duel'
+import { runDuel, inp, ctl, Hud } from '../lib/game/duel'
+import Settings from './Settings'
+import { loadOpt, saveOpt } from '../lib/game/opts'
 import { KIT, SPELLS, DIFF } from '../lib/game/kits'
 import { pick as botPick } from '../lib/engine/bot'
 import Lobby from './Lobby'
@@ -24,7 +26,7 @@ export default function Game() {
   const cv = useRef<HTMLCanvasElement>(null), api = useRef<any>({}), lp = useRef<any>(null)
   const [phase, setPhase] = useState<'menu' | 'board' | 'vs' | 'duel' | 'end'>('menu')
   const [hud, setHud] = useState<Hud>({ hp: 1, ehp: 1, hpv: 0, ehpv: 0, msg: '', big: '', hit: false, hurt: false, cd: [0, 0, 0, 0] })
-  const [vs, setVs] = useState(['p', 'p']), [info, setInfo] = useState('Giliran putih'), [won, setWon] = useState(true), [pt, setPt] = useState('p'), [diff, setDiff] = useState(1), [spell, setSpell] = useState(0), [killing, setKilling] = useState(false), full = () => { const d: any = document, e: any = d.documentElement; if (d.fullscreenElement) d.exitFullscreen(); else (e.requestFullscreen || e.webkitRequestFullscreen)?.call(e) }, [skin, setSkin] = useState(0), [gp, setGp] = useState(false), [et, setEt] = useState('p'), [cine, setCine] = useState(''), [gfx, setGfxS] = useState<any>(loadCfg), setG = (c: any) => { setGfxS(c); try { localStorage.setItem('ga_gfx2', JSON.stringify(c)) } catch {} api.current.setGfx(c) }, [bg, setBgS] = useState(0), pick = (i: number) => { setSkin(i); api.current.setSkin(i) }, pickBg = (i: number) => { setBgS(i); api.current.setBg(i) }
+  const [vs, setVs] = useState(['p', 'p']), [info, setInfo] = useState('Giliran putih'), [won, setWon] = useState(true), [pt, setPt] = useState('p'), [diff, setDiff] = useState(1), [spell, setSpell] = useState(0), [killing, setKilling] = useState(false), [setOpen, setSetOpen] = useState(false), [opt, setOpt] = useState<any>(loadOpt), [run, setRun] = useState(false), full = () => { const d: any = document, e: any = d.documentElement; if (d.fullscreenElement) d.exitFullscreen(); else (e.requestFullscreen || e.webkitRequestFullscreen)?.call(e) }, [skin, setSkin] = useState(0), [gp, setGp] = useState(false), [et, setEt] = useState('p'), [cine, setCine] = useState(''), [gfx, setGfxS] = useState<any>(loadCfg), setG = (c: any) => { setGfxS(c); try { localStorage.setItem('ga_gfx2', JSON.stringify(c)) } catch {} api.current.setGfx(c) }, [bg, setBgS] = useState(0), pick = (i: number) => { setSkin(i); api.current.setSkin(i) }, pickBg = (i: number) => { setBgS(i); api.current.setBg(i) }
 
   useEffect(() => {
     const R = new THREE.WebGLRenderer({ canvas: cv.current!, antialias: true }); R.setPixelRatio(Math.min(devicePixelRatio, 2)); R.shadowMap.enabled = true
@@ -68,7 +70,7 @@ export default function Game() {
       busy = true; const mover = S.t === 'w'
       if (m.x) { // tangkapan → duel FPS
         const a = S.b[m.f].toLowerCase(), d = S.b[m.t].toLowerCase(), mine = mover ? a : d, theirs = mover ? d : a
-        setVs(mover ? [a, d] : [d, a]); setPt(mine); setEt(theirs); A.dueling = true; setPhase('vs'); await runVS(R, rig, sk, mine, theirs, 2100); setPhase('duel')
+        setVs(mover ? [a, d] : [d, a]); setPt(mine); setEt(theirs); setRun(false); A.dueling = true; setPhase('vs'); await runVS(R, rig, sk, mine, theirs, 2100); setPhase('duel')
         const win = await runDuel(R, mine, theirs, setHud, sk, A.bg || 0, rig, A.diff ?? 1, A.spell || 0); A.loop && A.loop(); setPhase('board')
         const dn = await kill(m, win === mover); await settle(m, win === mover, dn)
       } else await settle(m, null)
@@ -108,14 +110,20 @@ export default function Game() {
   return (<>
     <canvas ref={cv} />
     {phase === 'board' && <><div className="top serif" style={{ top: 'calc(66px + env(safe-area-inset-top,0px))' }}>{info}</div><div style={{ position: 'fixed', right: 12, top: 'calc(10px + env(safe-area-inset-top,0px))', display: 'flex', gap: 8 }}><button onClick={full}>⛶</button><button onClick={() => setGp(true)}>Grafik</button><button onClick={() => pickBg((bg + 1) % BGS.length)}>Latar</button><button onClick={() => pick((skin + 1) % SKINS.length)}>Model</button></div></>}
-    {phase === 'menu' && !gp && <Lobby diff={diff} setDiff={(i: number) => { setDiff(i); api.current.diff = i }} spell={spell} setSpell={(i: number) => { setSpell(i); api.current.spell = i }} skinName={SKINS[skin].n} nextSkin={() => pick((skin + 1) % SKINS.length)} bgName={BGS[bg].n} nextBg={() => pickBg((bg + 1) % BGS.length)} openGfx={() => setGp(true)} full={full} start={() => { au(); api.current.newGame(); setPhase('board') }} />}
+    {phase === 'menu' && !gp && <Lobby diff={diff} setDiff={(i: number) => { setDiff(i); api.current.diff = i }} spell={spell} setSpell={(i: number) => { setSpell(i); api.current.spell = i }} skinName={SKINS[skin].n} nextSkin={() => pick((skin + 1) % SKINS.length)} bgName={BGS[bg].n} nextBg={() => pickBg((bg + 1) % BGS.length)} openGfx={() => setGp(true)} openSet={() => setSetOpen(true)} full={full} start={() => { au(); api.current.newGame(); setPhase('board') }} />}
     {killing && <button className="skip" onClick={() => { api.current.skip = true }}>Lewati ⏭</button>}
     {phase === 'vs' && <div className="vs serif"><div className="a">{NAME[vs[0]]}</div><div className="b">{NAME[vs[1]]}</div><div className="vsm serif">Vs</div></div>}
     {phase === 'duel' && <>
       <div className="hud"><div className="hb"><b>KAMU · {NAME[pt]}</b><div className="bar"><i style={{ width: hud.hp * 100 + '%' }} /></div><span>{hud.hpv} / {KIT[pt].hp}</span></div><div className="hb e"><b>LAWAN · {NAME[et]}</b><div className="bar e"><i style={{ width: hud.ehp * 100 + '%' }} /></div><span>{hud.ehpv} / {KIT[et].hp}</span></div></div>
       <div className="top serif" style={{ top: 'calc(74px + env(safe-area-inset-top,0px))' }}>{hud.msg}</div><div className={'cross' + (hud.hit ? ' hit' : '')} />{hud.hurt && <div className="hurt" />}{hud.big && <div className="big serif">{hud.big}</div>}
       <div className="skills"><button className="atk" {...hold('fire')}>Serang</button>{[...KIT[pt].sk, SPELLS[spell]].map((k: any, i: number) => <button key={i} className={'s' + i} title={k.n} onPointerDown={e => { e.preventDefault(); inp.cast = i }}>{k.i}<small>{'QERF'[i]}</small>{hud.cd[i] > 0 && <b>{hud.cd[i]}</b>}</button>)}</div>
+      <button className="pz" onClick={() => { ctl.paused = true }}>⏸</button>
+      <button className="jmp" onPointerDown={e => { e.preventDefault(); inp.jump = true }}>⤒<small>Lompat</small></button>
+      <button className={'run' + (run ? ' on' : '')} onPointerDown={e => { e.preventDefault(); inp.run = !inp.run; setRun(inp.run) }}>🏃<small>Lari</small></button>
+      {hud.hurt && <div className="dir" style={{ transform: `rotate(${hud.dir}rad)` }} />}
+      {hud.paused && !setOpen && <div className="ov" style={{ zIndex: 25 }}><h1 className="serif" style={{ fontSize: 44 }}>Jeda</h1><button onClick={() => { ctl.paused = false }}>Lanjut</button><button onClick={() => setSetOpen(true)}>Pengaturan</button><button onClick={() => { ctl.quit = true }}>Menyerah</button></div>}
       <Stick /></>}
+    {setOpen && <Settings o={opt} set={(o: any) => { setOpt(o); saveOpt(o) }} close={() => setSetOpen(false)} />}
     {gp && <GfxPanel c={gfx} set={setG} close={() => setGp(false)} />}
     <div className={'lb t' + (cine ? ' on' : '')} /><div className={'lb b' + (cine ? ' on' : '')} />{cine && <div key={cine} className="cut"><i /><b className="serif">{cine}</b><u>FINISHING MOVE</u></div>}<div id="lines" className="lines" /><div id="flash" className="flash" />
     {phase === 'end' && <div className="ov"><h1 className="serif">{won ? 'Skakmat' : 'Rajamu jatuh'}</h1><p>{won ? 'Raja hitam tumbang.' : 'Bot menjatuhkan rajamu.'}</p><button onClick={() => { api.current.newGame(); setPhase('board') }}>Main lagi</button><button onClick={() => { api.current.newGame(); setPhase('menu') }}>Ke lobby</button></div>}
