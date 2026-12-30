@@ -1,96 +1,114 @@
 import * as THREE from 'three'
-import { toon, WHITE, BLACK } from './pieces'
+import { toon } from './pieces'
 import { makePiece } from './skins'
 import { BGS } from './backgrounds'
-import { tex } from './vfx'
-const V = THREE.Vector3
-// hp, dmg, cooldown, kecepatan peluru (0 = jarak dekat), spread
-const W: any = { p: { hp: 100, d: 22, cd: .45, sp: 0, sx: 0 }, n: { hp: 110, d: 34, cd: .95, sp: 40, sx: 0 }, b: { hp: 90, d: 17, cd: .5, sp: 120, sx: .005 },
-  r: { hp: 140, d: 60, cd: 1.5, sp: 400, sx: 0 }, q: { hp: 100, d: 6, cd: .09, sp: 110, sx: .03 }, k: { hp: 160, d: 42, cd: .65, sp: 0, sx: 0 } }
-export const SKILL: any = { p: ['Dash', 'Dinding pion'], n: ['Gallop', 'Lompat tombak'], b: ['Dash', 'Blink'], r: ['Dash', 'Perisai'], q: ['Dash', 'Heal'], k: ['Dash', 'Hantaman'] }
-export const inp = { mx: 0, mz: 0, fire: false, dash: false, abil: false, lx: 0, ly: 0 }
-export type Hud = { hp: number; ehp: number; msg: string; big: string; dc: number; ac: number; hpv?: number; ehpv?: number; hit?: boolean }
+import { tex, sprite, flip, decal } from './vfx'
+import { sfx } from './sfx'
+import { KIT, SPELLS, DIFF, Sk } from './kits'
+const V = THREE.Vector3, rnd = (a: number) => (Math.random() - .5) * a, clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v))
+export const inp = { mx: 0, mz: 0, fire: false, cast: -1, lx: 0, ly: 0 }
+export type Hud = { hp: number; ehp: number; hpv: number; ehpv: number; msg: string; big: string; hit: boolean; hurt: boolean; cd: number[] }
 const wait = (ms: number) => new Promise(r => setTimeout(r, ms))
-
-export async function runDuel(R: THREE.WebGLRenderer, pt: string, et: string, ui: (h: Hud) => void, sk = 0, bg = 0, rig: any = null): Promise<boolean> {
-  const cv = R.domElement, sc = new THREE.Scene(), cam = new THREE.PerspectiveCamera(cv.clientWidth < cv.clientHeight ? 88 : 75, cv.clientWidth / cv.clientHeight, .1, 80)
-  const BD = BGS[bg]; sc.background = new THREE.Color(BD.sky); sc.fog = new THREE.Fog(BD.sky, 20, 46)
-  sc.add(new THREE.HemisphereLight(BD.hemi[0], BD.hemi[1], BD.hemi[2] * 1.3)); const sun = new THREE.DirectionalLight(BD.sun[0], BD.sun[1] * .8); sun.position.set(6, 14, 8); sc.add(sun)
-  // lantai papan catur, dinding kayu, pintu merah muda di ujung
+// model senjata: dipakai di tangan pemain dan di badan lawan
+function weapon(t: string, col: number) {
+  const g = new THREE.Group(), add = (gm: any, c: number, y = 0, z = 0) => { const m = new THREE.Mesh(gm, new THREE.MeshBasicMaterial({ color: c })); m.position.set(0, y, z); g.add(m); return m }
+  const rod = (h: number, c: number, y = 0, r = .03) => add(new THREE.CylinderGeometry(r, r, h, 10), c, y)
+  if (t === 'p') { add(new THREE.BoxGeometry(.07, .7, .02), 0xdfe8f2, .48); add(new THREE.ConeGeometry(.05, .14, 4), 0xdfe8f2, .9); add(new THREE.BoxGeometry(.26, .05, .07), 0xd9a63a, .11); rod(.2, 0x5a3420) }
+  if (t === 'n') { rod(1.2, 0x7a4a22, .3); add(new THREE.ConeGeometry(.08, .34, 6), 0xdfe8f2, 1.07); add(new THREE.TorusGeometry(.07, .02, 6, 16), col, .86).rotation.x = Math.PI / 2 }
+  if (t === 'b') { rod(1, 0x3a2050, .2); add(new THREE.SphereGeometry(.1, 16, 12), col, .82); add(new THREE.TorusGeometry(.17, .016, 8, 32), 0xffd860, .82).rotation.y = .5 }
+  if (t === 'r') { add(new THREE.CylinderGeometry(.13, .17, .7, 16), 0x4a4a55, .25); add(new THREE.TorusGeometry(.14, .035, 8, 24), col, .6).rotation.x = Math.PI / 2 }
+  if (t === 'q') { add(new THREE.TorusGeometry(.42, .025, 8, 40, Math.PI), col, .3).rotation.z = -Math.PI / 2; rod(.84, 0xffffff, .3, .005); add(new THREE.OctahedronGeometry(.07), col, .3) }
+  if (t === 'k') { rod(1, 0xd9a63a, .2, .04); add(new THREE.OctahedronGeometry(.13), col, .86); add(new THREE.TorusGeometry(.14, .03, 8, 24), 0xffd860, .72).rotation.x = Math.PI / 2; for (let i = 0; i < 4; i++) add(new THREE.ConeGeometry(.03, .14, 5), 0xffd860, .98).position.set(Math.cos(i * 1.57) * .11, .98, Math.sin(i * 1.57) * .11) }
+  return g
+}
+export async function runDuel(R: THREE.WebGLRenderer, pt: string, et: string, ui: (h: Hud) => void, sk = 0, bg = 0, rig: any = null, diff = 1, spell = 0): Promise<boolean> {
+  const cv = R.domElement, sc = new THREE.Scene(), cam = new THREE.PerspectiveCamera(75, 1, .1, 120), D = DIFF[diff], BD: any = BGS[bg]
+  sc.background = new THREE.Color(BD.sky); sc.fog = new THREE.Fog(BD.sky, 26, 70)
+  sc.add(new THREE.HemisphereLight(BD.hemi[0], BD.hemi[1], BD.hemi[2] * 1.2)); const sun = new THREE.DirectionalLight(BD.sun[0], BD.sun[1] * .8); sun.position.set(6, 14, 8); sc.add(sun)
   const c = document.createElement('canvas'); c.width = c.height = 2; const x = c.getContext('2d')!; x.fillStyle = '#e5cfa6'; x.fillRect(0, 0, 2, 2); x.fillStyle = '#3a3a3d'; x.fillRect(0, 0, 1, 1); x.fillRect(1, 1, 1, 1)
   const tx = new THREE.CanvasTexture(c); tx.magFilter = THREE.NearestFilter; tx.wrapS = tx.wrapT = THREE.RepeatWrapping; tx.repeat.set(8, 8)
   const fl = new THREE.Mesh(new THREE.PlaneGeometry(32, 32), new THREE.MeshToonMaterial({ map: tx })); fl.rotation.x = -Math.PI / 2; sc.add(fl)
-  const wm = toon(BD.table); for (const [px, pz, ry] of [[0, -16, 0], [0, 16, Math.PI], [-16, 0, Math.PI / 2], [16, 0, -Math.PI / 2]]) { const w = new THREE.Mesh(new THREE.PlaneGeometry(32, 12), wm); w.position.set(px, 6, pz); w.rotation.y = ry; sc.add(w) }
-  const door = new THREE.Mesh(new THREE.PlaneGeometry(6, 9), toon(BD.acc)); door.position.set(0, 4.5, -15.9); sc.add(door)
-  const cover: any[] = []; const addCover = (px: number, pz: number, t: string, w: boolean, life = 0) => { const m = makePiece(sk, t, w); m.scale.setScalar(2.6); m.position.set(px, 0, pz); sc.add(m); cover.push({ x: px, z: pz, r: 1, h: 2.8, m, life }) }
-  for (let i = 0; i < 5; i++) { const px = (Math.random() - .5) * 18, pz = (Math.random() - .5) * 12; if (Math.abs(px) > 2.6) addCover(px, pz, 'prnbpb'[i % 6], i % 2 === 1) }
-  const mk = (t: string, col: number, z: number, hp0: number) => ({ t, p: new V(0, 0, z), yaw: z > 0 ? 0 : Math.PI, hp: hp0, max: hp0, cd: 1, ds: 0, ab: 0, dt: 0, dv: new V(), sh: 0, m: null as any })
-  const me = mk(pt, WHITE, 11, W[pt].hp), en = mk(et, BLACK, -11, W[et].hp); me.yaw = 0; en.yaw = Math.PI
-  en.m = makePiece(sk, et, false); en.m.scale.setScalar(2.2); sc.add(en.m)
-  // "lengan" bidak di depan kamera
-  const sword = () => { const g = new THREE.Group(), add = (gm: any, col: number, y: number) => { const m = new THREE.Mesh(gm, new THREE.MeshBasicMaterial({ color: col })); m.position.y = y; g.add(m) }
-    add(new THREE.BoxGeometry(.07, .7, .02), 0xdfe8f2, .48); add(new THREE.ConeGeometry(.05, .14, 4), 0xdfe8f2, .9); add(new THREE.BoxGeometry(.26, .05, .07), 0xd9a63a, .11); add(new THREE.CylinderGeometry(.03, .03, .2, 8), 0x5a3420, 0); return g }
-  const melee = !W[pt].sp, arm = new THREE.Group()
-  if (melee) arm.add(sword()); else { const c0 = new THREE.Mesh(new THREE.ConeGeometry(.1, .9, 8), toon(WHITE)); c0.rotation.x = -Math.PI / 2; arm.add(c0) }
-  const arc = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.1), new THREE.MeshBasicMaterial({ map: tex('slash'), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthTest: false })); arc.position.set(0, -.05, -1)
-  const place = () => { const hw = .9 * Math.tan(cam.fov * Math.PI / 360) * cam.aspect; arm.position.set(hw * .55, -.45, -.9); arc.scale.setScalar(Math.min(1.3, hw * 1.8)) }; place(); cam.add(arm, arc); sc.add(cam)
-  if (!W[et].sp) { const s2 = sword(); s2.scale.setScalar(.75); s2.position.set(.42, .45, .1); s2.rotation.x = .5; en.m.add(s2) }
-  const top = new THREE.Box3().setFromObject(en.m).max.y
-  const spark = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex('hit'), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); sc.add(spark)
-  const hb = new THREE.Group(), hbFg = new THREE.Mesh(new THREE.PlaneGeometry(1.6, .12), new THREE.MeshBasicMaterial({ color: 0xff5a4a, depthTest: false })), hbBg = new THREE.Mesh(new THREE.PlaneGeometry(1.7, .2), new THREE.MeshBasicMaterial({ color: 0, transparent: true, opacity: .65, depthTest: false }))
-  hbBg.renderOrder = 998; hbFg.renderOrder = 999; hbFg.position.z = .01; hb.add(hbBg, hbFg); sc.add(hb)
-  const bullets: any[] = [], flash = new THREE.Mesh(new THREE.SphereGeometry(.12), new THREE.MeshBasicMaterial({ color: 0xfff2c0 }))
-  let sw = 0, hm = 0, pitch = 0, over = false, live = false, tm = 0, msg = ''; const keys: any = {}
-  const eye = (a: any) => new V(a.p.x, 1.5, a.p.z), push = (a: any) => { a.p.x = Math.max(-14.5, Math.min(14.5, a.p.x)); a.p.z = Math.max(-14.5, Math.min(14.5, a.p.z)); for (const k of cover) { const dx = a.p.x - k.x, dz = a.p.z - k.z, d = Math.hypot(dx, dz), m = k.r + .5; if (d < m && d > 0) { a.p.x = k.x + dx / d * m; a.p.z = k.z + dz / d * m } } }
-  const hurt = (a: any, d: number) => { a.hp = Math.max(0, a.hp - d * (a.sh > 0 ? .25 : 1)) }
-  const spawn = (a: any, o: any, d: any, w: any, tg: any) => bullets.push({ p: o.clone(), d: d.clone(), s: w.sp, dmg: w.d, tg, life: 1.5, m: (() => { const m = flash.clone(); m.scale.setScalar(w.sp < 60 ? 1.6 : 1); sc.add(m); return m })() })
-  const fire = (a: any, tg: any, dir: any) => { const w = W[a.t]; if (a.cd > 0 || !live) return; a.cd = w.cd
-    if (!w.sp) { if (a === me) sw = .28; const to = tg.p.clone().sub(a.p); if (to.length() < 3.8 && to.normalize().dot(new V(dir.x, 0, dir.z).normalize()) > .5) { hurt(tg, w.d * (a === me ? 1.4 : 1)); if (a === me) hm = .18 } return }
-    const d = dir.clone().add(new V((Math.random() - .5) * w.sx, (Math.random() - .5) * w.sx, (Math.random() - .5) * w.sx)).normalize(); spawn(a, eye(a).add(d.clone().multiplyScalar(.8)), d, w, tg) }
-  const dash = (a: any, d: any) => { if (a.ds > 0 || !live) return; a.ds = W[a.t].sp ? 2.5 : 1.4; a.dt = .18; a.dv.copy(d).setY(0).normalize().multiplyScalar(22) }
-  const ability = (a: any, tg: any, fw: any) => { if (a.ab > 0 || !live) return; a.ab = 6; const f = fw.clone().setY(0).normalize()
-    if (a.t === 'p') for (const s of [-2.2, 0, 2.2]) { const q = a.p.clone().add(f.clone().multiplyScalar(3)).add(new V(-f.z, 0, f.x).multiplyScalar(s)); addCover(q.x, q.z, 'p', true, 4) }
-    if (a.t === 'n') { a.p.add(f.clone().multiplyScalar(9)); push(a); if (a.p.distanceTo(tg.p) < 4) hurt(tg, 22) }
-    if (a.t === 'b') { a.p.add(f.clone().multiplyScalar(9)); push(a) }
-    if (a.t === 'r') a.sh = 3
-    if (a.t === 'q') a.hp = Math.min(a.max, a.hp + 30)
-    if (a.t === 'k' && a.p.distanceTo(tg.p) < 5) hurt(tg, 30) }
-  const key = (e: KeyboardEvent, v: boolean) => { keys[e.code] = v; if (v && e.code === 'ShiftLeft') inp.dash = true; if (v && e.code === 'KeyE') inp.abil = true }
-  const kd = (e: KeyboardEvent) => key(e, true), ku = (e: KeyboardEvent) => key(e, false)
-  const mm = (e: MouseEvent) => { if (document.pointerLockElement === cv) { me.yaw -= e.movementX * .0025; pitch = Math.max(-1.2, Math.min(1.2, pitch - e.movementY * .0025)) } }
+  for (const [px, pz, ry] of [[0, -16, 0], [0, 16, Math.PI], [-16, 0, Math.PI / 2], [16, 0, -Math.PI / 2]]) { const w = new THREE.Mesh(new THREE.PlaneGeometry(32, 14), toon(BD.table)); w.position.set(px, 7, pz); w.rotation.y = ry; sc.add(w)
+    const trim = new THREE.Mesh(new THREE.BoxGeometry(32, .25, .25), new THREE.MeshBasicMaterial({ color: BD.acc })); trim.position.set(px, 4, pz); trim.rotation.y = ry; sc.add(trim) }
+  const cover: any[] = []; for (const [px, pz, t] of [[-6, 3, 'r'], [6, -3, 'r'], [-7, -5, 'n'], [7, 5, 'n'], [4.5, 1, 'b']] as any) { const m = makePiece(sk, t, px < 0); m.scale.setScalar(2.4); m.position.set(px, 0, pz); sc.add(m); cover.push({ x: px, z: pz, r: 1 }) }
+  const T: any[] = [], st = { scene: sc, tw: (d: number, f: (k: number) => void) => new Promise<void>(r => T.push({ t: 0, d, f, r })) }
+  const mk = (t: string, z: number) => ({ t, k: KIT[t], p: new V(0, 0, z), hp: KIT[t].hp, max: KIT[t].hp, cd: .5, skc: [2, 3, 8, 4], sh: 0, rg: 0 })
+  const me: any = mk(pt, 11), en: any = mk(et, -11)
+  const body = makePiece(sk, et, false); body.scale.setScalar(2.2); sc.add(body)
+  const top = new THREE.Box3().setFromObject(body).max.y
+  const ew = weapon(et, en.k.col); ew.scale.setScalar(.75); ew.position.set(.45, .45, .1); ew.rotation.x = .45; body.add(ew)
+  const bar = (w: number, h: number, col: number, o: number) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: col, depthTest: false, transparent: true })); m.renderOrder = o; return m }
+  const hb = new THREE.Group(), hbFg = bar(1.6, .12, 0xff5a4a, 999); hb.add(bar(1.7, .2, 0x111111, 998), hbFg); sc.add(hb)
+  const arm = new THREE.Group(); arm.add(weapon(pt, me.k.col)); cam.add(arm); sc.add(cam)
+  const place = () => { cam.aspect = cv.clientWidth / cv.clientHeight; cam.fov = cam.aspect < 1 ? 88 : 75; cam.updateProjectionMatrix(); arm.position.set(.9 * Math.tan(cam.fov * Math.PI / 360) * cam.aspect * .55, -.48, -.9) }; place()
+  const bullets: any[] = []; let live = false, tm = 0, sw = 0, hm = 0, hu = 0, yaw = 0, pitch = 0; const keys: any = {}
+  const eye = (a: any) => new V(a.p.x, 1.5, a.p.z), chest = (a: any) => new V(a.p.x, 1.2, a.p.z)
+  const push = (a: any) => { a.p.x = clamp(a.p.x, -14.5, 14.5); a.p.z = clamp(a.p.z, -14.5, 14.5); for (const k of cover) { const dx = a.p.x - k.x, dz = a.p.z - k.z, d = Math.hypot(dx, dz), m = k.r + .5; if (d < m && d > 0) { a.p.x = k.x + dx / d * m; a.p.z = k.z + dz / d * m } } }
+  const clear = (a: any, b: any) => cover.every(k => { const vx = b.p.x - a.p.x, vz = b.p.z - a.p.z, t = clamp(((k.x - a.p.x) * vx + (k.z - a.p.z) * vz) / (vx * vx + vz * vz || 1), 0, 1); return Math.hypot(a.p.x + vx * t - k.x, a.p.z + vz * t - k.z) > k.r })
+  const hurt = (a: any, o: any, d: number) => { if (!live) return; a.hp = Math.max(0, a.hp - d * (o === en ? D.dmg : 1.1) * (o.rg > 0 ? 1.5 : 1) * (a.sh > 0 ? .3 : 1)); if (o === me) hm = .18; else hu = .25
+    if (o === me) { sprite(st, 'hit', chest(a), o.k.col, .6, 2.6, .25); flip(st, 'sparkfb', chest(a), o.k.col, 3, .45); sprite(st, 'k_spark_05', chest(a), 0xffffff, .5, 2.5, .3, rnd(6)) } }
+  const boom = (p: any, col: number, r: number) => { sfx('boom'); const q = p.clone().setY(0); decal(st, 'ring', q, col, 1, r * 2.6, .8); decal(st, 'k_magic_02', q, col, 1, r * 2, 1.3, 3); decal(st, 'k_scorch_01', q, col, r, r * 1.3, 2); flip(st, 'boomfb', q.clone().setY(r * .45), 0xffffff, r * 1.5, 1); sprite(st, 'k_flare_01', q.clone().setY(1.2), col, 1, r * 2, .4); for (let i = 0; i < 5; i++) sprite(st, 'k_smoke_07', q.clone().add(new V(rnd(r), .4, rnd(r))), col, 1, 3.5, 1.3, rnd(6), 2) }
+  const shot = (a: any, o: any, dir: any, dmg: number, sp: number, big = 1) => { const name = ({ r: 'k_fire_01', b: 'k_twirl_02', q: 'k_star_06', k: 'k_light_01', n: 'k_trace_01', p: 'k_slash_02' } as any)[a.t]
+    const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex(name), color: a.k.col, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); m.scale.setScalar(1.2 * big); const p = eye(a).add(dir.clone().multiplyScalar(.9)); m.position.copy(p); sc.add(m); bullets.push({ p, d: dir.clone().normalize(), s: sp, dmg, big, a, o, m, life: 1.6, tr: 0 }) }
+  const fan = (v: any, ang: number) => v.clone().applyAxisAngle(new V(0, 1, 0), ang)
+  const basic = (a: any, o: any, dir: any) => { if (a.cd > 0 || !live) return; a.cd = a.k.cd * (a === en ? D.cdm : 1); if (a === me) sw = .3
+    const front = eye(a).add(dir.clone().multiplyScalar(2.2))
+    if (!a.k.sp) { sfx('slash'); front.y = 1.2; sprite(st, a.t === 'n' ? 'k_slash_03' : 'slash', front, a.k.col, 1.6, 3.6, .22, rnd(6)); sprite(st, 'k_slash_01', front, 0xffffff, 1, 2.6, .18, rnd(6)); const to = o.p.clone().sub(a.p); if (to.length() < a.k.rng && to.normalize().dot(dir.clone().setY(0).normalize()) > .45) hurt(o, a, a.k.d) }
+    else { sfx(a.t === 'r' ? 'boom' : 'whoosh'); sprite(st, 'k_muzzle_01', front, a.k.col, .3, 1.3, .18, rnd(6)); shot(a, o, dir, a.k.d, a.k.sp) } }
+  const cast = (a: any, o: any, i: number, dir: any) => { const s: Sk = i < 3 ? a.k.sk[i] : SPELLS[spell]; if (!live || a.skc[i] > 0) return; a.skc[i] = s.cd; const col = a.k.col, f = dir.clone().setY(0).normalize(), here = a.p.clone()
+    decal(st, 'seal', here, col, .5, 3.5, .8, 4); if (a === me) sw = .3
+    if (s.t === 'dash' || s.t === 'blink' || s.t === 'leap') { sfx('whoosh'); flip(st, 'swirlfb', chest(a), col, 3, .5); a.p.addScaledVector(f, s.t === 'dash' ? 6 : 9); push(a); flip(st, 'swirlfb', chest(a), col, 3.5, .6); if (s.t === 'leap') boom(a.p, col, 3); if (s.d && a.p.distanceTo(o.p) < 4) hurt(o, a, s.d) }
+    if (s.t === 'wave') { sfx('slash'); shot(a, o, dir, s.d, 26, 3.5) }
+    if (s.t === 'bolt') { sfx('charge'); shot(a, o, dir, s.d, 34, 2.8) }
+    if (s.t === 'volley') { sfx('whoosh'); for (let k = -2; k <= 2; k++) shot(a, o, fan(dir, k * .11), s.d, 45, 1.3) }
+    if (s.t === 'nova') { sfx('charge'); flip(st, 'swirlfb', chest(a), col, 7, .7); st.tw(.55, () => {}).then(() => { boom(a.p, col, 6); for (let k = 0; k < 8; k++) sprite(st, 'k_slash_04', a.p.clone().add(new V(Math.cos(k * .785) * 3.5, 1.2, Math.sin(k * .785) * 3.5)), col, 2, 4.5, .4, k); if (a.p.distanceTo(o.p) < 7) hurt(o, a, s.d) }) }
+    if (s.t === 'meteor') { sfx('charge'); const q = o.p.clone(); decal(st, 'k_magic_05', q, col, 1, 7, 1.1, 5); st.tw(1, () => {}).then(() => { sfx('thunder'); sprite(st, 'bolt', q.clone().setY(4), col, 8, 9, .35); boom(q, col, 5); if (q.distanceTo(o.p) < 3.8) hurt(o, a, s.d) }) }
+    if (s.t === 'shield') { sfx('charge'); a.sh = 4; decal(st, 'circle', here, 0x7ad8ff, 1, 4.5, 1.5, 6); sprite(st, 'ring', chest(a), 0x7ad8ff, 1, 5, .7) }
+    if (s.t === 'heal') { sfx('charge'); a.hp = Math.min(a.max, a.hp + s.d); for (let k = 0; k < 9; k++) sprite(st, 'k_star_06', here.clone().add(new V(rnd(2.5), .3, rnd(2.5))), 0x6aff8a, .2, 1.3, 1, rnd(6), 3) }
+    if (s.t === 'rage') { a.rg = 6; sfx('boom'); flip(st, 'swirlfb', chest(a), 0xff4a2a, 6, 1.2) } }
+  const kd = (e: KeyboardEvent) => { keys[e.code] = true; const i = ['KeyQ', 'KeyE', 'KeyR', 'KeyF'].indexOf(e.code); if (i >= 0) inp.cast = i }, ku = (e: KeyboardEvent) => { keys[e.code] = false }
+  const mm = (e: MouseEvent) => { if (document.pointerLockElement === cv) { yaw -= e.movementX * .0025; pitch = clamp(pitch - e.movementY * .0025, -1.2, 1.2) } }
   const md = () => { if (document.pointerLockElement !== cv && !('ontouchstart' in window)) cv.requestPointerLock?.(); inp.fire = true }, mu = () => { inp.fire = false }
   let lt: any = null; const ts = (e: TouchEvent) => { for (const t of Array.from(e.changedTouches)) if (t.clientX > innerWidth / 2) lt = { id: t.identifier, x: t.clientX, y: t.clientY } }
-  const tmv = (e: TouchEvent) => { for (const t of Array.from(e.changedTouches)) if (lt && t.identifier === lt.id) { me.yaw -= (t.clientX - lt.x) * .006; pitch = Math.max(-1.2, Math.min(1.2, pitch - (t.clientY - lt.y) * .006)); lt.x = t.clientX; lt.y = t.clientY } }
-  addEventListener('keydown', kd); addEventListener('keyup', ku); addEventListener('mousemove', mm); cv.addEventListener('mousedown', md); addEventListener('mouseup', mu); cv.addEventListener('touchstart', ts); cv.addEventListener('touchmove', tmv)
-  const rs = () => { cam.aspect = cv.clientWidth / cv.clientHeight; cam.fov = cam.aspect < 1 ? 88 : 75; cam.updateProjectionMatrix(); place() }; addEventListener('resize', rs)
+  const tmv = (e: TouchEvent) => { for (const t of Array.from(e.changedTouches)) if (lt && t.identifier === lt.id) { inp.lx += t.clientX - lt.x; inp.ly += t.clientY - lt.y; lt.x = t.clientX; lt.y = t.clientY } }
+  addEventListener('keydown', kd); addEventListener('keyup', ku); addEventListener('mousemove', mm); addEventListener('mouseup', mu); addEventListener('resize', place); cv.addEventListener('mousedown', md); cv.addEventListener('touchstart', ts); cv.addEventListener('touchmove', tmv)
+  inp.cast = -1; inp.lx = inp.ly = 0
   let last = performance.now(), res!: (v: boolean) => void; const done = new Promise<boolean>(r => res = r)
-  const hud = (big = '') => ui({ hp: me.hp / me.max, ehp: en.hp / en.max, msg, big, dc: Math.max(0, me.ds), ac: Math.max(0, me.ab), hpv: Math.ceil(me.hp), ehpv: Math.ceil(en.hp), hit: hm > 0 })
-  const loop = (now: number) => { if (over) return; requestAnimationFrame(loop); const dt = Math.min((now - last) / 1000, .05); last = now; tm += live ? dt : 0
-    for (const a of [me, en]) { a.cd -= dt; a.ds -= dt; a.ab -= dt; a.sh -= dt; if (a.dt > 0) { a.dt -= dt; a.p.addScaledVector(a.dv, dt) } }
-    for (const k of cover) if (k.life && (k.life -= dt) <= 0) { sc.remove(k.m); k.r = 0; k.h = 0; k.x = 999 }
-    me.yaw -= inp.lx * .007; pitch = Math.max(-1.2, Math.min(1.2, pitch - inp.ly * .007)); inp.lx = inp.ly = 0
-    const fw = new V(-Math.sin(me.yaw), 0, -Math.cos(me.yaw)), rt = new V(-fw.z, 0, fw.x).negate(), aim = new V(-Math.sin(me.yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(me.yaw) * Math.cos(pitch))
-    if (live) { const mx = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0) + inp.mx, mz = (keys.KeyS ? 1 : 0) - (keys.KeyW ? 1 : 0) + inp.mz, sp = 7 * (me.t === 'k' ? 1.1 : 1)
-      me.p.addScaledVector(fw, -mz * sp * dt).addScaledVector(rt, -mx * sp * dt)
-      if (inp.fire) { const te = eye(en).sub(eye(me)).normalize(); fire(me, en, Math.acos(Math.min(1, aim.dot(te))) < .16 ? aim.clone().lerp(te, .65).normalize() : aim) } if (inp.dash || keys.ShiftLeft && false) { dash(me, mz || mx ? fw.clone().multiplyScalar(-mz).addScaledVector(rt, -mx) : fw); inp.dash = false } if (inp.abil) { ability(me, en, fw); inp.abil = false }
-      // AI musuh: dekati/jaga jarak, strafe, tembak kalau tidak terhalang
-      const to = me.p.clone().sub(en.p), dist = to.length(); en.yaw = Math.atan2(-to.x, -to.z); const ef = to.clone().setY(0).normalize(), er = new V(-ef.z, 0, ef.x), want = W[en.t].sp ? 8 : 2.2
-      en.p.addScaledVector(ef, (dist > want ? 1 : -.6) * 4.5 * dt).addScaledVector(er, Math.sin(tm * 1.3) * 2.5 * dt)
-      const dir = eye(me).add(new V(0, -.2, 0)).sub(eye(en)).normalize(); fire(en, me, dir.add(new V((Math.random() - .5) * .24, (Math.random() - .5) * .14, (Math.random() - .5) * .24)).normalize())
-      if (Math.random() < dt * .1) dash(en, er.clone().multiplyScalar(Math.random() < .5 ? 1 : -1)); if (en.hp < en.max * .5 && Math.random() < dt) ability(en, me, ef) }
-    push(me); push(en); en.m.position.copy(en.p); en.m.rotation.y = en.yaw + Math.PI
-    cam.position.set(me.p.x, 1.55, me.p.z); cam.rotation.set(pitch, me.yaw, 0, 'YXZ'); hm -= dt; sw -= dt; const sk2 = sw > 0 ? Math.sin((1 - sw / .28) * Math.PI) : 0; if (melee) arm.rotation.set(-.55 - sk2 * .9, 0, -.25 + sk2 * 1.5); arc.material.opacity = sk2; arc.rotation.z = .6 - sk2 * 1.6
-    spark.visible = hm > 0; spark.position.set(en.p.x, top * .6, en.p.z); spark.scale.setScalar(2.6 - hm * 6); hb.position.set(en.p.x, top + .3, en.p.z); hb.quaternion.copy(cam.quaternion); const hr = Math.max(.001, en.hp / en.max); hbFg.scale.x = hr; hbFg.position.x = -.8 * (1 - hr)
-    for (let i = bullets.length - 1; i >= 0; i--) { const b = bullets[i]; let dead = (b.life -= dt) <= 0; const steps = Math.ceil(b.s * dt / .5)
-      for (let s = 0; s < steps && !dead; s++) { b.p.addScaledVector(b.d, b.s * dt / steps); if (Math.abs(b.p.x) > 16 || Math.abs(b.p.z) > 16 || b.p.y < 0 || b.p.y > 11) dead = true
-        for (const k of cover) if (k.h && b.p.y < k.h && Math.hypot(b.p.x - k.x, b.p.z - k.z) < k.r) dead = true
-        if (Math.hypot(b.p.x - b.tg.p.x, b.p.z - b.tg.p.z) < 1.15 && b.p.y > 0 && b.p.y < 2.6) { hurt(b.tg, b.dmg * (b.tg === en ? 1.4 : 1)); if (b.tg === en) hm = .18; dead = true } }
-      b.m.position.copy(b.p); if (dead) { sc.remove(b.m); bullets.splice(i, 1) } }
-    const lim = 45; if (live && (me.hp <= 0 || en.hp <= 0 || tm > lim)) { live = false; over = true; msg = me.hp / me.max >= en.hp / en.max && me.hp > 0 ? 'Menang!' : 'Kalah'; hud(); res(me.hp / me.max >= en.hp / en.max && me.hp > 0); return }
-    msg = 'Waktu ' + Math.max(0, Math.ceil(lim - tm)); hud(live ? '' : msg === '' ? '' : ''); (rig ? rig.render(sc, cam) : R.render(sc, cam)) }
-  me.yaw = 0; requestAnimationFrame(loop)
-  for (const n of ['3', '2', '1', 'GO']) { hud(n); await wait(n === 'GO' ? 450 : 700) } live = true; hud('')
-  const win = await done; hud(win ? 'Menang!' : 'Kalah'); await wait(1100)
-  removeEventListener('resize', rs); removeEventListener('keydown', kd); removeEventListener('keyup', ku); removeEventListener('mousemove', mm); cv.removeEventListener('mousedown', md); removeEventListener('mouseup', mu); cv.removeEventListener('touchstart', ts); cv.removeEventListener('touchmove', tmv)
-  if (document.pointerLockElement === cv) document.exitPointerLock(); inp.fire = false; return win
+  let msg = '', big = '', stop = false, hudT = 0
+  const hud = () => ui({ hp: me.hp / me.max, ehp: en.hp / en.max, hpv: Math.ceil(me.hp), ehpv: Math.ceil(en.hp), msg, big, hit: hm > 0, hurt: hu > 0, cd: me.skc.map((v: number) => Math.ceil(Math.max(0, v))) })
+  const loop = (now: number) => { if (stop) return; requestAnimationFrame(loop); const dt = Math.min((now - last) / 1000, .05); last = now; if (live) tm += dt
+    for (const t of T.slice()) { t.t += dt; const k = Math.min(t.t / t.d, 1); t.f(k); if (k >= 1) { T.splice(T.indexOf(t), 1); t.r() } }
+    for (const a of [me, en]) { a.cd -= dt; a.sh -= dt; a.rg -= dt; if (live) a.skc = a.skc.map((v: number) => v - dt) }
+    yaw -= inp.lx * .007; pitch = clamp(pitch - inp.ly * .007, -1.2, 1.2); inp.lx = inp.ly = 0
+    const fw = new V(-Math.sin(yaw), 0, -Math.cos(yaw)), rt = new V(-fw.z, 0, fw.x), aim = new V(fw.x * Math.cos(pitch), Math.sin(pitch), fw.z * Math.cos(pitch))
+    const te = chest(en).sub(eye(me)).normalize(), ht = aim.clone().setY(0).normalize().dot(te.clone().setY(0).normalize()), sAim = ht > .97 ? aim.clone().lerp(te, .7).normalize() : aim
+    if (live) {
+      const mx = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0) + inp.mx, mz = (keys.KeyS ? 1 : 0) - (keys.KeyW ? 1 : 0) + inp.mz
+      me.p.addScaledVector(fw, -mz * 7 * dt).addScaledVector(rt, mx * 7 * dt)
+      if (inp.fire) basic(me, en, sAim); if (inp.cast >= 0) cast(me, en, inp.cast, sAim)
+      const to = me.p.clone().sub(en.p), dist = to.length(), ef = to.setY(0).normalize(), er = new V(-ef.z, 0, ef.x), want = en.k.sp ? 9 : 2.8, see = clear(en, me)
+      en.p.addScaledVector(ef, (dist > want ? 1 : -.4) * D.spd * dt).addScaledVector(er, (see ? Math.sin(tm * 1.2) * .5 : 1) * D.spd * dt)
+      const dir = chest(me).sub(eye(en)).normalize().add(new V(rnd(D.acc), rnd(D.acc * .5), rnd(D.acc))).normalize()
+      if (see && (en.k.sp || dist < en.k.rng)) basic(en, me, dir)
+      if (see && Math.random() < D.use * dt) { const i = Math.random() * 3 | 0, t = en.k.sk[i].t; if ((t !== 'nova' || dist < 6) && (t !== 'heal' || en.hp < en.max * .7)) cast(en, me, i, dir) } }
+    inp.cast = -1
+    push(me); push(en); body.position.copy(en.p); body.rotation.y = Math.atan2(me.p.x - en.p.x, me.p.z - en.p.z)
+    cam.position.set(me.p.x, 1.6, me.p.z); cam.rotation.set(pitch, yaw, 0, 'YXZ')
+    sw -= dt; hm -= dt; hu -= dt; const k = sw > 0 ? Math.sin((1 - sw / .3) * Math.PI) : 0
+    if (!me.k.sp) arm.rotation.set(-.55 - k * .9, 0, -.25 + k * 1.5); else { arm.rotation.set(pt === 'q' ? 0 : -1.25 + k * .35, pt === 'q' ? .5 : 0, .12); arm.position.z = -.9 + k * .18 }
+    hb.position.set(en.p.x, top + .35, en.p.z); hb.quaternion.copy(cam.quaternion); const hr = Math.max(.001, en.hp / en.max); hbFg.scale.x = hr; hbFg.position.x = -.8 * (1 - hr)
+    for (let i = bullets.length - 1; i >= 0; i--) { const b = bullets[i]; let dead = (b.life -= dt) <= 0; const n = Math.ceil(b.s * dt / .5)
+      for (let s = 0; s < n && !dead; s++) { b.p.addScaledVector(b.d, b.s * dt / n); if (Math.abs(b.p.x) > 16 || Math.abs(b.p.z) > 16 || b.p.y < 0 || b.p.y > 12) dead = true
+        for (const k2 of cover) if (b.p.y < 2.8 && Math.hypot(b.p.x - k2.x, b.p.z - k2.z) < k2.r) dead = true
+        if (!dead && Math.hypot(b.p.x - b.o.p.x, b.p.z - b.o.p.z) < .9 + b.big * .2 && b.p.y < 3) { hurt(b.o, b.a, b.dmg); dead = true } }
+      b.m.position.copy(b.p); b.m.material.rotation += dt * 12; if ((b.tr -= dt) <= 0) { b.tr = .06; sprite(st, 'k_light_01', b.p.clone(), b.a.k.col, b.big * .8, .1, .25) }
+      if (dead) { if (b.big > 2 || b.a.t === 'r') boom(b.p, b.a.k.col, 2.5); sc.remove(b.m); b.m.material.dispose(); bullets.splice(i, 1) } }
+    if (live && (me.hp <= 0 || en.hp <= 0 || tm > 180)) { live = false; const win = me.hp > 0 && me.hp / me.max >= en.hp / en.max; big = win ? 'Menang!' : 'Kalah'; boom(win ? en.p : me.p.clone().addScaledVector(fw, 3), win ? me.k.col : en.k.col, 5); if (win) body.visible = false; res(win) }
+    msg = 'Waktu ' + Math.max(0, Math.ceil(180 - tm)); if ((hudT -= dt) <= 0) { hudT = .08; hud() }
+    rig ? rig.render(sc, cam) : R.render(sc, cam) }
+  requestAnimationFrame(loop)
+  for (const n of ['3', '2', '1', 'GO']) { big = n; await wait(n === 'GO' ? 450 : 700) } big = ''; live = true
+  const win = await done; await wait(1500); stop = true
+  removeEventListener('keydown', kd); removeEventListener('keyup', ku); removeEventListener('mousemove', mm); removeEventListener('mouseup', mu); removeEventListener('resize', place); cv.removeEventListener('mousedown', md); cv.removeEventListener('touchstart', ts); cv.removeEventListener('touchmove', tmv)
+  if (document.pointerLockElement === cv) document.exitPointerLock(); inp.fire = false; tx.dispose(); return win
 }
